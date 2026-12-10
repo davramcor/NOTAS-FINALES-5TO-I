@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#173b57">
+  <title>Consulta de calificaciones | 5.º I</title>
+  <style>
+    :root{color-scheme:light;--navy:#173b57;--blue:#245b7a;--ink:#20303c;--muted:#647482;--line:#dce5eb;--bg:#f3f6f8;--white:#fff;--green:#176b49;--green-bg:#e8f5ee;--amber:#8a5a08;--amber-bg:#fff4dc;--shadow:0 12px 32px rgba(24,53,72,.09)}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:var(--ink);min-height:100vh}
+    header{background:linear-gradient(135deg,var(--navy),var(--blue));color:white;padding:30px 18px 54px;text-align:center}
+    .school-mark{width:48px;height:48px;border:1px solid #ffffff70;border-radius:15px;display:grid;place-items:center;margin:0 auto 12px;font-size:24px}
+    header .eyebrow{font-size:12px;letter-spacing:.13em;text-transform:uppercase;opacity:.82;font-weight:700}
+    h1{font-size:clamp(24px,5vw,34px);margin:7px 0 5px;line-height:1.15}
+    header p{margin:0;color:#e4edf3;font-size:15px}
+    main{width:min(680px,calc(100% - 28px));margin:-30px auto 40px;position:relative}
+    .panel{background:var(--white);border:1px solid var(--line);border-radius:18px;padding:clamp(20px,4vw,30px);box-shadow:var(--shadow)}
+    label{display:block;font-size:14px;font-weight:700;margin:0 0 8px}
+    .search-row{display:flex;gap:10px}
+    input{width:100%;min-width:0;border:1px solid #bdcbd5;border-radius:10px;padding:14px 15px;font-size:17px;color:var(--ink);outline:none}
+    input:focus{border-color:var(--blue);box-shadow:0 0 0 3px #245b7a20}
+    button{border:0;border-radius:10px;background:var(--navy);color:#fff;font-size:15px;font-weight:700;padding:0 22px;cursor:pointer;white-space:nowrap}
+    button:hover{background:#245b7a} button:focus-visible{outline:3px solid #80b9dc;outline-offset:2px}
+    .hint{font-size:12px;color:var(--muted);margin:9px 0 0}
+    #feedback{margin-top:16px;font-size:14px;color:var(--muted);min-height:20px}
+    #result{margin-top:18px}
+    .student{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:white}
+    .student-head{padding:18px 18px 15px;background:#f8fafb;border-bottom:1px solid var(--line)}
+    .student-head small{display:block;color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin-bottom:5px}
+    .student-name{font-size:18px;font-weight:800;line-height:1.3}
+    .grades{padding:16px 18px}
+    .grades h2{font-size:14px;margin:0 0 12px}
+    .grade-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #edf1f4;font-size:14px}
+    .grade-row:last-child{border-bottom:0}
+    .grade{font-weight:800;min-width:38px;text-align:center;padding:5px 9px;border-radius:7px;background:#edf2f5;color:#243d4e}
+    .status{margin:0 18px 18px;padding:14px;border-radius:11px;font-size:14px;line-height:1.5}
+    .status strong{display:block;margin-bottom:4px;font-size:15px}
+    .status.good{background:var(--green-bg);color:var(--green)}
+    .status.recovery{background:var(--amber-bg);color:var(--amber)}
+    .status.neutral{background:#edf3f7;color:#29485d}
+    .hidden{display:none!important}
+    footer{text-align:center;color:var(--muted);font-size:12px;padding:0 16px 28px}
+    @media(max-width:440px){.search-row{flex-direction:column}button{padding:14px}.panel{padding:19px}.grade-row{font-size:13px}}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="school-mark" aria-hidden="true">✦</div>
+    <div class="eyebrow">Consulta de calificaciones</div>
+    <h1>Quinto grado · Sección I</h1>
+    <p>Consulta personal de resultados</p>
+  </header>
+  <main>
+    <section class="panel" aria-label="Buscar calificaciones">
+      <form id="searchForm">
+        <label for="dni">Ingresa tu número de DNI</label>
+        <div class="search-row">
+          <input id="dni" name="dni" type="text" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="Escribe tu DNI" required aria-describedby="hint">
+          <button type="submit">Consultar</button>
+        </div>
+        <p class="hint" id="hint">Escribe el DNI registrado en el aula y presiona Consultar.</p>
+      </form>
+      <div id="feedback" role="status" aria-live="polite">Cargando la lista de estudiantes…</div>
+      <div id="result" class="hidden" aria-live="polite"></div>
+    </section>
+  </main>
+  <footer>Consulta correspondiente a 5.º I.</footer>
+
+  <script>
+    // Mantén este CSV en la misma carpeta que index.html en el repositorio.
+    const CSV_FILE = "5TO I.csv";
+    let students = [];
+
+    function parseCSV(text) {
+      const rows = [];
+      let row = [], field = "", quoted = false;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (ch === '"') {
+          if (quoted && text[i + 1] === '"') { field += '"'; i++; }
+          else quoted = !quoted;
+        } else if (ch === ';' && !quoted) {
+          row.push(field.trim()); field = "";
+        } else if ((ch === '\n' || ch === '\r') && !quoted) {
+          if (ch === '\r' && text[i + 1] === '\n') i++;
+          row.push(field.trim());
+          if (row.some(cell => cell !== "")) rows.push(row);
+          row = []; field = "";
+        } else field += ch;
+      }
+      row.push(field.trim());
+      if (row.some(cell => cell !== "")) rows.push(row);
+      return rows;
+    }
+
+    function normalize(value) {
+      return (value || "").toString().trim().toUpperCase();
+    }
+
+    function showFeedback(message, isError = false) {
+      const el = document.getElementById("feedback");
+      el.textContent = message;
+      el.style.color = isError ? "#a33131" : "";
+    }
+
+    function renderStudent(student) {
+      const [dni, name, indaga, explica, disena, situation] = student;
+      const grades = [indaga, explica, disena].map(normalize);
+      const adCount = grades.filter(g => g === "AD").length;
+      const status = normalize(situation);
+      let message, statusClass, heading;
+
+      if (status.includes("RECUPER")) {
+        heading = "Situación: Recuperación";
+        message = "Debes participar en el proceso de recuperación. Recuerda que la recuperación solo es posible si has desaprobado con C en menos de 4 áreas.";
+        statusClass = "recovery";
+      } else if (status.includes("APROB")) {
+        heading = "Situación: Aprobado";
+        if (adCount >= 2) {
+          message = "¡Lo hiciste genial, felicitaciones!";
+        } else {
+          message = "¡Felicitaciones! Has alcanzado los aprendizajes esperados. Sigue esforzándote.";
+        }
+        statusClass = "good";
+      } else {
+        heading = "Situación final";
+        message = situation || "No se encontró una situación final registrada.";
+        statusClass = "neutral";
+      }
+
+      const result = document.getElementById("result");
+      result.innerHTML = `
+        <article class="student">
+          <div class="student-head">
+            <small>Estudiante</small>
+            <div class="student-name"></div>
+          </div>
+          <div class="grades">
+            <h2>Resultados por competencia</h2>
+            <div class="grade-row"><span>Indaga</span><span class="grade"></span></div>
+            <div class="grade-row"><span>Explica</span><span class="grade"></span></div>
+            <div class="grade-row"><span>Diseña</span><span class="grade"></span></div>
+          </div>
+          <div class="status ${statusClass}"><strong></strong><span></span></div>
+        </article>`;
+      result.querySelector(".student-name").textContent = name;
+      const gradeEls = result.querySelectorAll(".grade");
+      grades.forEach((grade, i) => gradeEls[i].textContent = grade || "—");
+      result.querySelector(".status strong").textContent = heading;
+      result.querySelector(".status span").textContent = message;
+      result.classList.remove("hidden");
+    }
+
+    async function loadCSV() {
+      try {
+        const response = await fetch(encodeURI(CSV_FILE), { cache: "no-store" });
+        if (!response.ok) throw new Error("No se pudo encontrar el archivo CSV.");
+        const buffer = await response.arrayBuffer();
+        // El archivo recibido está codificado en Windows-1252.
+        const decoded = new TextDecoder("windows-1252").decode(buffer).replace(/^\uFEFF/, "");
+        const rows = parseCSV(decoded);
+        if (rows.length < 2) throw new Error("El archivo no contiene registros para consultar.");
+        students = rows.slice(1).filter(r => r.length >= 6);
+        showFeedback("Lista cargada. Ingresa tu DNI para consultar tus resultados.");
+      } catch (error) {
+        showFeedback(error.message + " Verifica que “5TO I.csv” esté junto a index.html en GitHub.", true);
+      }
+    }
+
+    document.getElementById("searchForm").addEventListener("submit", event => {
+      event.preventDefault();
+      const dni = document.getElementById("dni").value.replace(/\D/g, "");
+      const result = document.getElementById("result");
+      result.classList.add("hidden");
+      if (!dni) { showFeedback("Ingresa un DNI válido.", true); return; }
+      if (!students.length) { showFeedback("La lista todavía no está disponible. Recarga la página en unos segundos.", true); return; }
+      const student = students.find(row => (row[0] || "").replace(/\D/g, "") === dni);
+      if (!student) { showFeedback("No encontramos ese DNI en el registro de 5.º I. Verifica el número e inténtalo nuevamente.", true); return; }
+      showFeedback("Consulta encontrada.");
+      renderStudent(student);
+    });
+
+    loadCSV();
+  </script>
+</body>
+</html>
